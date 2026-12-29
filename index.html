@@ -484,7 +484,15 @@
           </table>
         </div>
       </div>
-    </section>
+    <div class="panel p-4" id="dbx-panel">
+<h3 class="text-xs font-bold uppercase tracking-wider text-ember-400 mb-2">Debris catalog</h3>
+<p class="text-xs text-neutral-400 mb-2">SL-16 DEB below is a demo path built from the CDM-2026-884 sample. Loaded CelesTrak objects are real and shown on the globe as red dots.</p>
+<button id="dbx-load" class="px-3 py-2 rounded bg-ember-500/20 border border-ember-500/40 text-ember-300 text-xs">Reload real debris from CelesTrak</button>
+<button id="dbx-track" class="px-3 py-2 rounded bg-ember-500/20 border border-ember-500/40 text-ember-300 text-xs">Track Meghna-Sat 1 (demo)</button>
+<p id="dbx-msg" class="text-xs mt-2" aria-live="polite"></p>
+<div class="max-h-72 overflow-auto mt-2"><table class="w-full text-xs text-left"><thead class="text-neutral-400"><tr><th>Name</th><th>NORAD</th><th>Inclination</th><th>Altitude</th><th>Data</th></tr></thead><tbody id="dbx-rows"></tbody></table></div>
+</div>
+</section>
 
     <!-- ================= ANALYSIS ================= -->
     <section id="view-analysis" class="hidden space-y-4">
@@ -2484,5 +2492,156 @@
       restartTimer();
     });
   </script>
+<script>
+// ---- Additions: Meghna Sat demo, debris layer, extra risk analysis ----
+(() => {
+  const ID = '99001', MU = 398600.4418, RE = 6378.137;
+  let t0 = safeJSON('dbx_t0', null);
+  if (!t0 || Date.now() - t0 > 25 * 3600000) { t0 = Date.now(); safeSet('dbx_t0', String(t0)); }
+  const tca = new Date(t0 + 26 * 3600000);
+  const sum = l => l + ([...l].reduce((a, c) => a + (c === '-' ? 1 : /\d/.test(c) ? +c : 0), 0) % 10);
+  function demoSat() {
+    const d = new Date(t0), y = d.getUTCFullYear();
+    const day = ((t0 - Date.UTC(y, 0, 1)) / 86400000 + 1).toFixed(8).padStart(12, '0');
+    const l1 = sum(`1 ${ID}U 26999A   ${String(y).slice(2)}${day}  .00000000  00000-0  00000-0 0  999`);
+    const l2 = sum(`2 ${ID}  97.5000 120.0000 0001000  90.0000   0.0000 15.08800000    1`);
+    return parse3LESet(`MEGHNA-SAT 1 (DEMO)\n${l1}\n${l2}`, 'custom', 'Demo (not a real satellite)')[0];
+  }
+  VERIFIED_OWNER_OVERRIDES[ID] = { name: 'Bangladesh', iso: 'bd', operator: 'BSCF (demo)', source: 'Demo assignment for the CDM-2026-884 sample', url: '#' };
+  const meghna = demoSat();
+  const finalize = finalizeCatalogLoad;
+  finalizeCatalogLoad = map => { map.set(ID, meghna); finalize(map); };
+  const visual = renderSatVisual;
+  renderSatVisual = sat => {
+    if (sat.noradId !== ID) return visual(sat);
+    STATE.visualFor = ID;
+    const mission = 'Active Earth-observation satellite. Scheduled task: coastal flood mapping over southern Bangladesh. (Demo, from the CDM-2026-884 sample)';
+    const svg = getEmbeddedSpacecraftSVG('resource'), owner = ownerResolution(sat);
+    $('info-sat-svg-container').innerHTML = svg;
+    $('info-photo-credit').textContent = 'DEMO illustration';
+    $('info-sat-class-badge').textContent = 'Earth observation (demo)';
+    $('info-mission-desc').textContent = mission;
+    $('info-payload-bands').textContent = 'Not found';
+    setCountryRow(owner, false);
+    $('dos-title').textContent = `${sat.name} — DEMO`;
+    $('dos-links').innerHTML = '';
+    $('dos-main').innerHTML = svg; $('dos-thumbs').innerHTML = ''; $('dos-credit').textContent = 'DEMO illustration. Real photo: not found.';
+    $('dos-country').innerHTML = `${flagHTML('bd', 20)} <span class="text-sm text-white">Bangladesh · BSCF (demo)</span>`;
+    const facts = [['Organization', 'BSCF (demo)'], ['Country', 'Bangladesh (demo)'], ['Type', 'Earth observation (demo)'], ['Status', 'Active (demo)'], ['Altitude', '540 km (demo)'], ['Fuel remaining', '18% (demo)'], ['Cost per burn', 'About 2 months of life (demo)'], ['Next task', 'Flood mapping in 18 h (demo)'], ['Launch date', 'Not found'], ['Launch site', 'Not found'], ['Mass', 'Not found'], ["Int'l designator", 'Not found']];
+    $('dos-facts').innerHTML = facts.map(([l, v]) => `<div class="bg-ink-950 border border-line rounded p-2"><div class="text-[10px] text-neutral-400 uppercase">${l}</div><div class="text-neutral-200">${v}</div></div>`).join('');
+    $('dos-about').textContent = mission;
+    $('dos-wiki').classList.add('hidden'); $('dos-station').classList.add('hidden');
+  };
+  const telemetry = updateSatelliteTelemetryUI;
+  updateSatelliteTelemetryUI = (sat, st, now) => {
+    telemetry(sat, st, now);
+    if (sat.noradId !== ID) return;
+    ['norad', 'lat', 'lon', 'alt', 'vel', 'inc', 'period', 'az-el', 'range', 'sunlit', 'epoch'].forEach(k => $('info-' + k).textContent += ' · DEMO');
+    $('info-intl').textContent = 'Not found';
+    $('info-age').textContent = 'DEMO'; $('info-updated').textContent = 'Not found (no live feed)';
+    $('hud-sat-sub').textContent = `DEMO • ALT ${st.altKm.toFixed(1)} KM`;
+  };
+  const analysis = updateOrbitAnalysisView;
+  updateOrbitAnalysisView = (sat, st) => {
+    analysis(sat, st);
+    if (sat.noradId !== ID) return;
+    $('analysis-title').textContent = `${sat.name} — DEMO orbit values`;
+    document.querySelectorAll('#analysis-kepler-grid .font-bold, #analysis-geometry-grid .font-bold').forEach(el => el.textContent += ' · DEMO');
+    $('analysis-raw-tle').textContent = 'DEMO element set (not real tracking data)\n' + $('analysis-raw-tle').textContent;
+  };
+
+  // Demo SL-16 DEB: circular path that passes 420 m from Meghna at TCA, crossing at about 7.5 km/s
+  const unit = v => { const m = Math.hypot(v.x, v.y, v.z); return { x: v.x / m, y: v.y / m, z: v.z / m }; };
+  const at = satellite.propagate(meghna.satrec, tca);
+  const r = unit(at.position), t = unit(at.velocity), R = Math.hypot(at.position.x, at.position.y, at.position.z) + 0.42;
+  const c = { x: r.y * t.z - r.z * t.y, y: r.z * t.x - r.x * t.z, z: r.x * t.y - r.y * t.x }, th = 59 * DEG2RAD;
+  const dir = unit({ x: t.x * Math.cos(th) + c.x * Math.sin(th), y: t.y * Math.cos(th) + c.y * Math.sin(th), z: t.z * Math.cos(th) + c.z * Math.sin(th) });
+  const n = Math.sqrt(MU / R ** 3);
+  const demoEcf = (date, gmstDate = date) => {
+    const a = n * (date - tca) / 1000, k = x => R * (r[x] * Math.cos(a) + dir[x] * Math.sin(a));
+    return satellite.eciToEcf({ x: k('x'), y: k('y'), z: k('z') }, satellite.gstime(gmstDate));
+  };
+  const geo = e => { const h = Math.hypot(e.x, e.y, e.z); return [Math.asin(e.z / h) * RAD2DEG, Math.atan2(e.y, e.x) * RAD2DEG]; };
+
+  let real = [], cloud, mark, line, mapMark;
+  const table = () => $('dbx-rows').innerHTML = `<tr><td>SL-16 DEB (0.4 m)</td><td>demo</td><td>—</td><td>${(R - RE).toFixed(0)} km</td><td>Demo</td></tr>` +
+    real.slice(0, 900).map(s => `<tr><td>${esc(s.name)}</td><td>${s.noradId}</td><td>${s.inclinationDeg.toFixed(1)}°</td><td>${s.perigeeKm.toFixed(0)}–${s.apogeeKm.toFixed(0)} km</td><td>CelesTrak</td></tr>`).join('');
+  $('dbx-load').onclick = async () => {
+    $('dbx-load').disabled = true; $('dbx-msg').textContent = 'Loading…';
+    const got = [];
+    for (const g of ['fengyun-1c-debris', 'cosmos-2251-debris', 'iridium-33-debris']) {
+      const res = await loadGroup({ id: g, limit: 300, url: `https://celestrak.org/NORAD/elements/gp.php?GROUP=${g}&FORMAT=tle` }, false);
+      if (res) got.push(...parse3LESet(res.raw, 'debris', res.source));
+    }
+    real = got; table(); $('dbx-load').disabled = false;
+    $('dbx-msg').textContent = got.length ? `${got.length} real debris objects loaded.` : 'Could not reach CelesTrak. Check your connection and try again.';
+  };
+  window.addEventListener('DOMContentLoaded', () => $('dbx-load').onclick());
+  $('dbx-track').onclick = () => jumpToTracker(ID);
+  table();
+
+  const note = document.createElement('div'); note.className = 'text-rose-300'; $('globe-hud-tag').append(note);
+  setInterval(() => {
+    if (!threeScene || STATE.activeTab !== 'tracker') { return; }
+    const now = new Date(), sel = STATE.selectedNoradId === ID, e = demoEcf(now);
+    if (!mark) {
+      mark = new THREE.Mesh(new THREE.SphereGeometry(1.7, 12, 12), new THREE.MeshBasicMaterial({ color: 0xff3355 }));
+      cloud = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xff3355, size: 3, sizeAttenuation: false }));
+      threeScene.add(mark, cloud);
+      mapMark = L.circleMarker([0, 0], { radius: 6, color: '#ff3355' }).bindTooltip('SL-16 DEB (demo)');
+    }
+    mark.position.copy(threeFromEcf(e));
+    cloud.visible = !sel;
+    const pts = [];
+    real.forEach(s => { const st = propagateSatellite(s, now); if (st) pts.push(threeFromEcf(st.ecf)); });
+    cloud.geometry.dispose(); cloud.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    if (line) { threeScene.remove(line); line.geometry.dispose(); line = null; }
+    if (sel) {
+      const path = [];
+      for (let i = 0; i <= 180; i++) path.push(threeFromEcf(demoEcf(new Date(+now + i / 180 * 2 * Math.PI / n * 1000), now)));
+      line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(path), new THREE.LineBasicMaterial({ color: 0xff3355 }));
+      threeScene.add(line);
+      mapMark.setLatLng(geo(e)).addTo(leafletMap);
+      const h = Math.max(0, (tca - now) / 3600000);
+      note.textContent = `Red: demo SL-16 DEB • TCA ${h.toFixed(1)} h • miss 420 m ±650 • Pc 8.5e-4`;
+    } else { mapMark.remove(); note.textContent = ''; }
+  }, 1000);
+
+  // Extra analysis shown under the existing result
+  const box = (title, body) => `<div class="panel p-4"><h3 class="text-xs font-bold uppercase text-ember-400 mb-2">${title}</h3><div class="text-sm space-y-1">${body}</div></div>`;
+  const run = rk('run').onclick;
+  rk('run').onclick = () => {
+    run();
+    if (rk('out').hidden) return;
+    const g = k => +rk('f-' + k).value, pc = g('pc'), miss = g('miss'), sig = g('unc'), tc = g('tca'), lead = g('lead'), alt = g('alt'), fuel = g('fuel');
+    const fresh = rk('fresh').checked, radar = g('radar'), dl = tc - lead, margin = dl - radar, task = g('task_h');
+    const band = pc >= 1e-4 ? 'RED (1e-4 or more): plan a maneuver' : pc >= 1e-7 ? 'YELLOW (1e-7 to 1e-4): watch closely' : 'GREEN (below 1e-7): routine';
+    const checks = [`Pc band: <b>${band}</b>`];
+    if (sig >= miss) checks.push('Uncertainty is at least as large as the miss distance, so the gap alone does not show safety.');
+    if (!fresh && pc >= 1e-4 && dl > 0) checks.push(margin > 2 ? `Backup decision time: hour ${dl - 2}. If radar has not arrived, decide with the current data.` : 'Less than 2 h between radar and upload deadline: prepare the burn without waiting.');
+    if (task < tc) checks.push(`The mission at hour ${task} is before closest approach. Check whether a burn would interrupt it.`);
+    if (fuel < 20) checks.push('Fuel is low. Choose the smallest burn that lowers Pc enough.');
+    let math = '';
+    const row = (n, f) => math += `<p><b>${n}</b><br><span class="font-mono text-ember-300">${f}</span></p>`;
+    row('1. Risk against threshold', `${pc.toExponential(1)} ÷ 1e-4 = ${(pc / 1e-4).toFixed(2)} times the threshold${pc > 0 ? ` (about 1 in ${Math.round(1 / pc).toLocaleString()})` : ''}`);
+    if (sig > 0) row('2. Miss distance in uncertainties', `d/σ = ${miss} ÷ ${sig} = ${(miss / sig).toFixed(2)}`);
+    row('3. Upload deadline', `TCA − lead = ${tc} − ${lead} = ${dl} h from now`);
+    if (!fresh) row('4. Time to act after radar', `${dl} − ${radar} = ${margin} h`);
+    if (alt > 0) row('5. Orbital speed', `v = √(μ / (Rₑ + h)) = √(398600 / ${(RE + alt).toFixed(0)}) = ${Math.sqrt(MU / (RE + alt)).toFixed(2)} km/s`);
+    if (sig > 0 && pc > 0) {
+      const R2 = 2 * sig * sig * pc * Math.exp(miss * miss / (2 * sig * sig));
+      if (Math.sqrt(R2) < sig / 3) {
+        const est = s => Math.min(1, R2 / (2 * s * s) * Math.exp(-miss * miss / (2 * s * s)));
+        row('6. Simplified 2D Pc model (teaching estimate)', `Pc ≈ (R² / 2σ²) · e^(−d² / 2σ²)<br>Combined radius R that matches the given Pc: ${Math.sqrt(R2).toFixed(1)} m`);
+        row('What if fresh radar changes σ (same miss and R)?', [1, 0.5, 0.25, 0.15].map(f => `σ = ${(sig * f).toFixed(0)} m → Pc ${est(sig * f).toExponential(1)}`).join('<br>'));
+        math += '<p class="text-xs text-neutral-400">Assumes equal, round uncertainty and reads ± as 1σ. The implied radius is large for a 0.4 m fragment, so the real alert likely used a fuller covariance. Smaller σ can raise Pc before it lowers it.</p>';
+      }
+    }
+    const sci = [['CDM', 'Conjunction Data Message: the alert about a predicted close pass.'], ['TCA', 'Time of closest approach.'], ['Miss distance', 'Predicted gap at TCA.'], ['Uncertainty σ', 'Likely error in the predicted positions. Newer tracking usually shrinks it.'], ['Pc', 'Chance of collision, from miss distance, uncertainty and the size of both objects.'], ['ΔV', 'Small change in speed from a burn. Done early, it shifts where the satellite is at TCA.'], ['Threshold', '1e-4 (1 in 10,000) is a common trigger for maneuver planning at NASA.']];
+    rk('out').insertAdjacentHTML('beforeend', box('Deeper checks', checks.map(x => `<p>${x}</p>`).join('')) +
+      `<div class="grid md:grid-cols-2 gap-4">${box('The science behind it', sci.map(([a, b]) => `<p><b>${a}:</b> ${b}</p>`).join(''))}${box('Math behind the decision', math)}</div>`);
+  };
+})();
+</script>
 </body>
 </html>
