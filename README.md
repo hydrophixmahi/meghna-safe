@@ -44,8 +44,12 @@ flowchart TD
 
 ## How to run
 
-1. Download `orbitra_risk.html`.
-2. Open it in a modern browser (Chrome, Edge or Firefox) with an internet connection.
+Open the live version: https://meghnasafe.vercel.app
+
+Or run it locally:
+
+1. Download `index.html`.
+2. Open it in a modern browser with an internet connection.
 
 No installation or API key is needed. The page loads its libraries and orbit data online.
 
